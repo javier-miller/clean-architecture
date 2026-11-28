@@ -14,9 +14,8 @@ description: Use when working on the Kensho.CleanArchitecture repository, especi
 
 ## Repository Rules
 
-- Preserve dependency direction: `Domain <- Application <- Infrastructure <- Infrastructure.MediatR`.
-- Keep `Domain` and base `Infrastructure` free from MediatR.
-- Treat `Infrastructure.MediatR` as an optional integration package.
+- Preserve dependency direction from `Infrastructure.MediatR` through `Infrastructure` and `Application` to `Domain`. The optional `Infrastructure.HttpEvents` package depends on `Application`.
+- Keep the MediatR dependency in `Infrastructure.MediatR` and the ASP.NET Core dependency in `Infrastructure.HttpEvents`.
 - Keep pipeline package output deterministic: `pack` writes to `$(PackageOutputPath)` and `push` reads from that same path.
 - Prefer focused changes. This repo is small and meant to publish reusable NuGet packages.
 

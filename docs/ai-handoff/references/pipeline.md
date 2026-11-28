@@ -22,28 +22,35 @@ It uses:
 - version pattern `0.<minorVersion>.<Build.BuildId>`
 - package output variable `PackageOutputPath: '$(Build.ArtifactStagingDirectory)/nupkgs'`
 
+## Manual Runs
+
+The boolean `publishPackages` parameter defaults to `false`. A default run builds, tests, packs, and uploads the `nupkgs` build artifact. The pipeline includes the Azure Artifacts push step only when `publishPackages` is explicitly set to `true`. Confirm the intended package version against the versions already in the destination feed before enabling push for a release run.
+
+The build artifact is uploaded before the optional feed push, so the packaged output remains available for inspection if the push fails.
+
 ## Projects Packed
 
-The pipeline packs four projects:
+The pipeline packs five projects:
 
 - `DomainProject`
 - `ApplicationProject`
 - `InfrastructureProject`
 - `InfrastructureMediatRProject`
+- `InfrastructureHttpEventsProject`
 
-Each `pack` step writes to:
+Each `pack` step sets the same output directory.
 
 ```yaml
--o $(PackageOutputPath)
+packDirectory: '$(PackageOutputPath)'
 ```
 
-The `push` step reads from:
+The optional `push` step reads the packages from that directory.
 
 ```yaml
 searchPatternPush: '$(PackageOutputPath)/*.nupkg'
 ```
 
-This is intentional. Do not change push back to `src/**/bin/Release/*.nupkg`, because that can publish packages generated implicitly during build rather than packages created by the explicit `pack` steps.
+The artifact publication step and package diagnostics use the same directory. The pack steps write symbols as `.snupkg` files alongside the `.nupkg` files.
 
 ## Build Step
 
@@ -61,6 +68,6 @@ Keep these invariants:
 
 - build should not generate packages;
 - pack should be the only package creation step;
+- artifact publication should publish `$(PackageOutputPath)` before any feed push;
 - push should publish exactly from `$(PackageOutputPath)`;
-- artifact publication should publish `$(PackageOutputPath)`;
-- comments should say four packages while `Infrastructure.MediatR` exists.
+- the pipeline should include push only when `publishPackages` is `true`.

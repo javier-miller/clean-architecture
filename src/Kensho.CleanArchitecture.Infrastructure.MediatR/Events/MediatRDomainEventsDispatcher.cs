@@ -1,3 +1,4 @@
+using Kensho.CleanArchitecture.Application.Events;
 using Kensho.CleanArchitecture.Domain.Events;
 using MediatR;
 

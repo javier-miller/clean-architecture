@@ -23,8 +23,7 @@ public static class DependencyInjection
     {
         ArgumentNullException.ThrowIfNull(optionsAction);
 
-        services.AddHttpContextAccessor();
-        services.TryAddScoped<IDomainEventsManager, HttpContextDomainEventsManager>();
+        services.TryAddScoped<IDomainEventsManager, ScopedDomainEventsManager>();
         services.TryAddScoped<IRepositoryFactory, RepositoryFactory>();
         services.TryAddSingleton<ISpecificationFactory, SpecificationFactory>();
 

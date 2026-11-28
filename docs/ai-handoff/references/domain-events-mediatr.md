@@ -17,28 +17,21 @@ src/Kensho.CleanArchitecture.Infrastructure.MediatR
 3. `SaveChangesAsync` persists the unit of work.
 4. Domain events are popped from the persisted entities.
 5. `IDomainEventsManager.SubscribeEvents` queues the events.
-6. `Infrastructure.MediatR` middleware dispatches queued events via MediatR.
+6. The host invokes the application dispatcher. ASP.NET Core calls it through `Infrastructure.HttpEvents` middleware, and workers call it explicitly from the operation's scope.
 
 ## MediatR Adapter
 
 `Infrastructure.MediatR` contains:
 
 - `DomainEventNotification<TDomainEvent>`: wraps a pure `IDomainEvent` as an `INotification`.
-- `IDomainEventsDispatcher`: abstraction for dispatching queued events.
 - `MediatRDomainEventsDispatcher`: publishes wrapped events via `IPublisher`.
-- `MediatRDomainEventsMiddleware`: dispatches after the request pipeline completes successfully.
-- `DependencyInjection`: exposes `AddMediatRDomainEvents(...)` and `UseMediatRDomainEvents()`.
+- `DependencyInjection`: exposes both `AddMediatRDomainEvents()` for existing MediatR registrations and `AddMediatRDomainEvents(configuration)` to configure MediatR together with dispatching.
 
-## Expected API Usage
+`IDomainEventsDispatcher` lives in `Kensho.CleanArchitecture.Application.Events`. The ASP.NET Core middleware in `Infrastructure.HttpEvents` can invoke any implementation of that contract.
 
-In the API host:
+## Usage
 
-```csharp
-builder.Services.AddMediatRDomainEvents(cfg =>
-    cfg.RegisterServicesFromAssemblyContaining<SomeHandler>());
-
-app.UseMediatRDomainEvents();
-```
+See the [web and worker examples and migration steps](../../domain-events.md).
 
 Handlers should target the wrapper:
 
@@ -58,9 +51,9 @@ public sealed class MyDomainEventHandler
 
 ## Important Behavior
 
-`MediatRDomainEventsDispatcher` peeks before publishing and dequeues only after publish succeeds. If a handler throws, the failing event remains in the queue for the current request context.
+`MediatRDomainEventsDispatcher` peeks before publishing and dequeues only after publish succeeds. If a handler throws, the failing event remains at the head of the queue while the current scope lives.
 
-`HttpContextDomainEventsManager` stores the queue in `HttpContext.Items`. This is suitable for request-scoped API flows, but background workers will need a different manager implementation or explicit dispatch strategy.
+`ScopedDomainEventsManager` stores the queue in memory for the dependency injection scope. The default registrations from `AddInfrastructureCore<TDbContext>()` and either `AddMediatRDomainEvents()` overload use the same scoped service and preserve existing custom registrations.
 
 ## Checks
 

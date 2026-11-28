@@ -1,4 +1,4 @@
-namespace Kensho.CleanArchitecture.Infrastructure.MediatR.Events;
+namespace Kensho.CleanArchitecture.Application.Events;
 
 /// <summary>
 /// Dispatches pending domain events through the configured integration mechanism.

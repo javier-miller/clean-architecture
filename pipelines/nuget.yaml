@@ -7,6 +7,10 @@ parameters:
   displayName: 'Minor version (para 0.minor.patch)'
   type: number
   default: 1
+- name: publishPackages
+  displayName: 'Push a Azure Artifacts (requiere confirmar la versión del feed)'
+  type: boolean
+  default: false
 
 pool:
   vmImage: 'windows-latest'
@@ -17,11 +21,13 @@ variables:
 
   PreStableMajor: '0'
   PackageVersion: '$(PreStableMajor).${{ parameters.minorVersion }}.$(Build.BuildId)'
+  PackageOutputPath: '$(Build.ArtifactStagingDirectory)/nupkgs'
 
   DomainProject: 'src/Kensho.CleanArchitecture.Domain/Kensho.CleanArchitecture.Domain.csproj'
   ApplicationProject: 'src/Kensho.CleanArchitecture.Application/Kensho.CleanArchitecture.Application.csproj'
   InfrastructureProject: 'src/Kensho.CleanArchitecture.Infrastructure/Kensho.CleanArchitecture.Infrastructure.csproj'
   InfrastructureMediatRProject: 'src/Kensho.CleanArchitecture.Infrastructure.MediatR/Kensho.CleanArchitecture.Infrastructure.MediatR.csproj'
+  InfrastructureHttpEventsProject: 'src/Kensho.CleanArchitecture.Infrastructure.HttpEvents/Kensho.CleanArchitecture.Infrastructure.HttpEvents.csproj'
 
 steps:
 - checkout: self
@@ -42,7 +48,7 @@ steps:
 - script: dotnet restore
   displayName: 'Restore'
 
-- script: dotnet build -c $(BuildConfiguration) --no-restore
+- script: dotnet build -c $(BuildConfiguration) --no-restore -p:GeneratePackageOnBuild=false
   displayName: 'Build'
 
 - script: dotnet test -c $(BuildConfiguration) --no-build
@@ -57,9 +63,8 @@ steps:
     nobuild: true
     includesymbols: true
     versioningScheme: 'off'
-    arguments: >
-      -p:PackageVersion=$(PackageVersion)
-      -o $(Build.ArtifactStagingDirectory)/nupkgs
+    buildProperties: 'PackageVersion=$(PackageVersion);SymbolPackageFormat=snupkg'
+    packDirectory: '$(PackageOutputPath)'
 
 - task: DotNetCoreCLI@2
   displayName: 'Pack Application'
@@ -70,9 +75,8 @@ steps:
     nobuild: true
     includesymbols: true
     versioningScheme: 'off'
-    arguments: >
-      -p:PackageVersion=$(PackageVersion)
-      -o $(Build.ArtifactStagingDirectory)/nupkgs
+    buildProperties: 'PackageVersion=$(PackageVersion);SymbolPackageFormat=snupkg'
+    packDirectory: '$(PackageOutputPath)'
 
 - task: DotNetCoreCLI@2
   displayName: 'Pack Infrastructure'
@@ -83,9 +87,8 @@ steps:
     nobuild: true
     includesymbols: true
     versioningScheme: 'off'
-    arguments: >
-      -p:PackageVersion=$(PackageVersion)
-      -o $(Build.ArtifactStagingDirectory)/nupkgs
+    buildProperties: 'PackageVersion=$(PackageVersion);SymbolPackageFormat=snupkg'
+    packDirectory: '$(PackageOutputPath)'
 
 - task: DotNetCoreCLI@2
   displayName: 'Pack Infrastructure.MediatR'
@@ -96,28 +99,40 @@ steps:
     nobuild: true
     includesymbols: true
     versioningScheme: 'off'
-    arguments: >
-      -p:PackageVersion=$(PackageVersion)
-      -o $(Build.ArtifactStagingDirectory)/nupkgs
+    buildProperties: 'PackageVersion=$(PackageVersion);SymbolPackageFormat=snupkg'
+    packDirectory: '$(PackageOutputPath)'
+
+- task: DotNetCoreCLI@2
+  displayName: 'Pack Infrastructure.HttpEvents'
+  inputs:
+    command: 'pack'
+    packagesToPack: '$(InfrastructureHttpEventsProject)'
+    configuration: '$(BuildConfiguration)'
+    nobuild: true
+    includesymbols: true
+    versioningScheme: 'off'
+    buildProperties: 'PackageVersion=$(PackageVersion);SymbolPackageFormat=snupkg'
+    packDirectory: '$(PackageOutputPath)'
 
 - powershell: |
     Write-Host "Searching for nupkg files..."
-    Get-ChildItem -Path "$(Build.SourcesDirectory)" -Recurse -Filter *.nupkg | ForEach-Object { $_.FullName }
+    Get-ChildItem -LiteralPath "$(PackageOutputPath)" -Filter *.nupkg | ForEach-Object { $_.FullName }
 
     Write-Host "Searching for snupkg files..."
-    Get-ChildItem -Path "$(Build.SourcesDirectory)" -Recurse -Filter *.snupkg | ForEach-Object { $_.FullName }
+    Get-ChildItem -LiteralPath "$(PackageOutputPath)" -Filter *.snupkg | ForEach-Object { $_.FullName }
   displayName: 'Diagnostics: list created packages'
-
-- task: DotNetCoreCLI@2
-  displayName: 'Push packages to Azure Artifacts (dotnet)'
-  inputs:
-    command: 'push'
-    publishVstsFeed: '$(VstsFeed)'
-    searchPatternPush: '$(Build.SourcesDirectory)\src\**\bin\$(BuildConfiguration)\*.nupkg'
 
 - task: PublishBuildArtifacts@1
   displayName: 'Publish build artifacts (nupkgs)'
   inputs:
-    PathtoPublish: '$(Build.SourcesDirectory)\src'
+    PathtoPublish: '$(PackageOutputPath)'
     ArtifactName: 'nupkgs'
     publishLocation: 'Container'
+
+- ${{ if eq(parameters.publishPackages, true) }}:
+  - task: DotNetCoreCLI@2
+    displayName: 'Push packages to Azure Artifacts (dotnet)'
+    inputs:
+      command: 'push'
+      publishVstsFeed: '$(VstsFeed)'
+      searchPatternPush: '$(PackageOutputPath)/*.nupkg'
